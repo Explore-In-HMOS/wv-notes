@@ -7,7 +7,6 @@ export default class Recorder {
   private recorder: media.AVRecorder | undefined = undefined;
   private fileName: string = '';
   recorderState: media.AVRecorderState = 'idle';
-  fileFd?: number;
 
   get readyToRecord(): boolean {
     return this.recorderState === 'idle' || this.recorderState === 'released';
@@ -23,7 +22,8 @@ export default class Recorder {
     return db;
   }
 
-  async start(context: Context) {
+  async start(context: Context): Promise<boolean> {
+    let audioFile: fs.File | undefined = undefined;
     // initialize recorder
     try {
       this.recorder = await media.createAVRecorder();
@@ -48,21 +48,28 @@ export default class Recorder {
 
       const filePath: string = context.filesDir + `/${Date.now()}.mp3`;
       this.fileName = filePath.split('/').pop() as string;
-      const audioFile: fs.File = fs.openSync(filePath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE);
-      this.fileFd = audioFile.fd; // Obtain the file FD.
+      audioFile = await fs.open(filePath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE);
 
       const avConfig: media.AVRecorderConfig = {
         audioSourceType: media.AudioSourceType.AUDIO_SOURCE_TYPE_MIC, // Audio input source.
         profile: avProfile,
-        url: `fd://${this.fileFd.toString()}`, // Obtain the file descriptor of the created audio file
+        url: `fd://${audioFile.fd.toString()}`, // Obtain the file descriptor of the created audio file
       };
 
       await this.recorder.prepare(avConfig);
       await this.recorder.start();
+      return true;
     } catch (e) {
       console.error('start err:', e.code, e.message);
+      return false;
     } finally {
-      fs.closeSync(this.fileFd);
+      if (audioFile !== undefined) {
+        try {
+          await fs.close(audioFile);
+        } catch (e) {
+          console.error('close err:', e.code, e.message);
+        }
+      }
     }
   }
 

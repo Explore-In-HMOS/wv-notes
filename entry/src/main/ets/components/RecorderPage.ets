@@ -8,6 +8,7 @@ export default struct RecorderPage {
   @ObjectLink recorder: Recorder; // get recorder from parent
   @ObjectLink records: Records;
   @State waveWm: CircularWaveVM = new CircularWaveVM()
+  private starting: boolean = false
   private intervalId: number | undefined = undefined
 
   build() {
@@ -40,8 +41,18 @@ export default struct RecorderPage {
       .size({ width: '50%', height: '50%' })
       .border({ color: Color.White, width: 5 })
       .onClick(async () => {
+        if (this.starting) {
+          return
+        }
         if (this.recorder.readyToRecord) { // start the recording
-          await this.recorder.start(this.getUIContext().getHostContext()!)
+          this.starting = true
+          try {
+            if (!await this.recorder.start(this.getUIContext().getHostContext()!)) {
+              return
+            }
+          } finally {
+            this.starting = false
+          }
           this.intervalId = setInterval(async () => {
             const db = await this.recorder.getDecibel()
             this.waveWm.addData(db)
